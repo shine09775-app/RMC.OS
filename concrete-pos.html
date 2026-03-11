@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RMC.OS PRP | Concrete POS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
+        }
+
+        .mono {
+            font-family: Consolas, "Courier New", monospace;
+        }
+
+        .flow-active-h,
+        .flow-active-v {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .flow-active-h::after,
+        .flow-active-v::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.9), transparent);
+        }
+
+        .flow-active-h::after {
+            animation: flow-h 1s linear infinite;
+        }
+
+        .flow-active-v::after {
+            animation: flow-v 1s linear infinite;
+        }
+
+        .status-pulse {
+            animation: pulse 1.8s ease-in-out infinite;
+        }
+
+        .mixer-spin {
+            animation: spin 3s linear infinite;
+        }
+
+        .skip-bounce {
+            animation: skip-bounce 1s ease-in-out infinite;
+        }
+
+        @keyframes flow-h {
+            from { transform: translateX(-100%); }
+            to { transform: translateX(100%); }
+        }
+
+        @keyframes flow-v {
+            from { transform: translateY(-100%); }
+            to { transform: translateY(100%); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes skip-bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+    </style>
+</head>
+<body class="h-screen overflow-hidden text-slate-800">
+    <div id="app" class="h-full"></div>
+
+    <script>
+        const state = {
+            view: "manual",
+            emergencyStop: false,
+            showKeyHints: true,
+            now: new Date(),
+            mixingStandardSec: 45,
+            mixerRemainingSec: 45,
+            activeComponents: {
+                agg1: false,
+                agg2: false,
+                agg3: false,
+                agg4: false,
+                cem1: false,
+                cem2: false,
+                water: false,
+                additive: false,
+                flush: false,
+                mixer: false,
+                gate: false,
+                vibra: false,
+                buzzer: false,
+                skip_up: false,
+                skip_down: false,
+                skip_wait: false
+            }
+        };
+
+        const keyMap = {
+            q: "agg1",
+            w: "agg2",
+            e: "agg3",
+            r: "agg4",
+            t: "cem1",
+            y: "cem2",
+            o: "water",
+            p: "additive",
+            "5": "flush",
+            a: "skip_up",
+            s: "skip_wait",
+            d: "skip_down",
+            g: "mixer",
+            z: "gate",
+            n: "vibra",
+            m: "buzzer"
+        };
+
+        const controls = [
+            { id: "agg1", shortcut: "Q", label: "Sand", sublabel: "Silo 1", activeColor: "bg-amber-500 border-amber-600 text-white" },
+            { id: "agg2", shortcut: "W", label: "Rock 1", sublabel: "Silo 2", activeColor: "bg-slate-500 border-slate-600 text-white" },
+            { id: "agg3", shortcut: "E", label: "Rock 2", sublabel: "Silo 3", activeColor: "bg-slate-600 border-slate-700 text-white" },
+            { id: "agg4", shortcut: "R", label: "Agg 4", sublabel: "Silo 4", activeColor: "bg-slate-700 border-slate-800 text-white" },
+            { id: "cem1", shortcut: "T", label: "Cement 1", sublabel: "Main Silo", activeColor: "bg-blue-600 border-blue-700 text-white" },
+            { id: "cem2", shortcut: "Y", label: "Cement 2", sublabel: "Fly Ash", activeColor: "bg-blue-800 border-blue-900 text-white" },
+            { id: "water", shortcut: "O", label: "Water", sublabel: "Valve 1", activeColor: "bg-cyan-500 border-cyan-600 text-white" },
+            { id: "additive", shortcut: "P", label: "Additive", sublabel: "Chem", activeColor: "bg-indigo-500 border-indigo-600 text-white" },
+            { id: "skip_up", shortcut: "A", label: "Skip Up", sublabel: "Hoist", activeColor: "bg-orange-500 border-orange-600 text-white" },
+            { id: "skip_wait", shortcut: "S", label: "Skip Wait", sublabel: "Sensor", activeColor: "bg-yellow-400 border-yellow-500 text-slate-900" },
+            { id: "skip_down", shortcut: "D", label: "Skip Down", sublabel: "Hoist", activeColor: "bg-orange-600 border-orange-700 text-white" },
+            { id: "mixer", shortcut: "G", label: "Mixer", sublabel: "Start / Stop", activeColor: "bg-emerald-600 border-emerald-700 text-white" },
+            { id: "gate", shortcut: "Z", label: "Gate", sublabel: "Discharge", activeColor: "bg-rose-500 border-rose-600 text-white" },
+            { id: "vibra", shortcut: "N", label: "Vibrator", sublabel: "Assist", activeColor: "bg-violet-500 border-violet-600 text-white" },
+            { id: "buzzer", shortcut: "M", label: "Buzzer", sublabel: "Alarm", activeColor: "bg-red-600 border-red-700 text-white" },
+            { id: "flush", shortcut: "5", label: "Flush", sublabel: "Line Wash", activeColor: "bg-sky-500 border-sky-600 text-white" }
+        ];
+
+        function isActive(id) {
+            return Boolean(state.activeComponents[id]);
+        }
+
+        function formatCountdown(totalSeconds) {
+            const safeSeconds = Math.max(0, totalSeconds);
+            const minutes = String(Math.floor(safeSeconds / 60)).padStart(2, "0");
+            const seconds = String(safeSeconds % 60).padStart(2, "0");
+            return `${minutes}:${seconds}`;
+        }
+
+        function buttonMarkup(control) {
+            const active = isActive(control.id);
+            const baseClass = active
+                ? control.activeColor + " shadow-lg scale-[1.02]"
+                : "bg-white border-slate-200 text-slate-600 hover:border-slate-400";
+            const hint = state.showKeyHints
+                ? `<div class="absolute left-1 top-1 flex h-5 w-5 items-center justify-center rounded border text-[9px] font-bold ${
+                    active ? "border-white bg-white/20 text-white" : "border-slate-200 bg-slate-100 text-slate-400"
+                }">${control.shortcut}</div>`
+                : "";
+
+            return `
+                <button
+                    data-toggle="${control.id}"
+                    class="relative flex h-20 flex-col items-center justify-center gap-1 rounded-xl border-2 transition-all active:scale-95 ${baseClass}"
+                >
+                    ${hint}
+                    <span class="text-xs font-black uppercase tracking-wide">${control.label}</span>
+                    <span class="text-[10px] ${active ? "text-white/80" : "text-slate-400"}">${control.sublabel}</span>
+                </button>
+            `;
+        }
+
+        function flowLine(vertical, active, extraClass) {
+            const sizeClass = vertical ? "h-12 w-1" : "h-1 w-12";
+            const activeClass = active ? "bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.6)] " + (vertical ? "flow-active-v" : "flow-active-h") : "bg-slate-200";
+            return `<div class="${sizeClass} ${activeClass} ${extraClass || ""} rounded-full"></div>`;
+        }
+
+        function render() {
+            const app = document.getElementById("app");
+            const now = state.now;
+            const dateText = now.toLocaleDateString("en-GB", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric"
+            });
+            const timeText = now.toLocaleTimeString("en-GB");
+            const anyAgg = isActive("agg1") || isActive("agg2") || isActive("agg3") || isActive("agg4");
+            const anyCem = isActive("cem1") || isActive("cem2");
+            const skipStatus = isActive("skip_up") ? "ASCENDING" : isActive("skip_down") ? "DESCENDING" : "IDLE";
+            const skipColor = isActive("skip_up") ? "text-orange-400" : isActive("skip_down") ? "text-cyan-400" : "text-slate-400";
+            const plantMode = state.view === "manual" ? "Manual Override Mode" : "Test Sequence Mode";
+            const mixerCountdown = formatCountdown(state.mixerRemainingSec);
+
+            app.innerHTML = `
+                <div class="flex h-full">
+                    <aside class="flex w-16 flex-col items-center gap-6 bg-slate-950 py-6 text-white">
+                        <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-500/15 text-sm font-black text-blue-400">POS</div>
+                        <button data-view="manual" class="rounded-lg p-2 text-xs font-bold ${state.view === "manual" ? "bg-blue-600 text-white" : "text-slate-500"}">MAN</button>
+                        <button data-view="test" class="rounded-lg p-2 text-xs font-bold ${state.view === "test" ? "bg-blue-600 text-white" : "text-slate-500"}">TST</button>
+                        <button data-action="toggle-hints" class="mt-auto rounded-lg border border-slate-800 px-2 py-1 text-[10px] font-bold text-slate-400">KEY</button>
+                    </aside>
+
+                    <div class="flex flex-1 flex-col overflow-hidden">
+                        <header class="flex h-14 items-center justify-between border-b px-6 shadow-sm ${state.emergencyStop ? "border-red-700 bg-red-600 text-white" : "border-slate-200 bg-white"}">
+                            <div class="flex items-center gap-6">
+                                <div class="text-xl font-black tracking-tight ${state.emergencyStop ? "text-white" : "text-blue-600"}">
+                                    RMC.OS PRP
+                                    <span class="mono ml-2 text-xs font-normal uppercase ${state.emergencyStop ? "text-red-100" : "text-slate-400"}">v5.0.24-TH</span>
+                                </div>
+                                <div class="hidden items-center gap-2 md:flex">
+                                    <span class="status-pulse h-2 w-2 rounded-full ${state.emergencyStop ? "bg-red-100" : "bg-emerald-500"}"></span>
+                                    <span class="text-xs font-bold uppercase tracking-[0.2em] ${state.emergencyStop ? "text-red-100" : "text-emerald-600"}">
+                                        ${state.emergencyStop ? "System Halted" : "PLC Online"}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-6">
+                                <div class="text-right">
+                                    <div class="mono text-[10px] uppercase ${state.emergencyStop ? "text-red-100" : "text-slate-400"}">${dateText}</div>
+                                    <div class="mono text-lg font-bold leading-none">${timeText}</div>
+                                </div>
+                                <button data-action="toggle-estop" class="rounded px-4 py-2 text-xs font-black uppercase transition-all ${
+                                    state.emergencyStop
+                                        ? "bg-white text-red-600"
+                                        : "border border-red-200 bg-red-50 text-red-600 hover:border-red-600 hover:bg-red-600 hover:text-white"
+                                }">
+                                    ${state.emergencyStop ? "Reset System" : "Emergency Stop"}
+                                </button>
+                            </div>
+                        </header>
+
+                        <section class="relative h-72 overflow-hidden border-b border-slate-200 bg-white px-6 py-5 shadow-sm">
+                            <div class="mx-auto flex h-full max-w-6xl items-end justify-around gap-6">
+                                <div class="flex items-end gap-4">
+                                    <div class="flex flex-col items-center gap-2">
+                                        <div class="flex gap-1">
+                                            ${[1, 2, 3, 4].map((i) => `
+                                                <div class="h-10 w-8 rounded-t-lg border-2 transition-colors ${
+                                                    isActive("agg" + i)
+                                                        ? "border-amber-500 bg-amber-100 shadow-[0_0_10px_rgba(245,158,11,0.2)]"
+                                                        : "border-slate-200 bg-slate-50"
+                                                }"></div>
+                                            `).join("")}
+                                        </div>
+                                        ${flowLine(true, anyAgg, "")}
+                                        <div class="flex h-12 w-24 flex-col items-center justify-center rounded-lg border-b-4 border-slate-600 bg-slate-800 text-[10px] text-white">
+                                            <span class="opacity-50">AGG SCALE</span>
+                                            <span class="text-sm font-bold">1,240 kg</span>
+                                        </div>
+                                        <div class="flex h-8 flex-col items-center">
+                                            ${flowLine(true, isActive("skip_down") && !isActive("skip_up"), "opacity-40")}
+                                            <div class="text-xs text-slate-300">v</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="relative flex h-56 w-24 flex-col justify-between rounded-xl border border-slate-100 bg-slate-50 p-2">
+                                        <div class="flex items-center gap-2">
+                                            <div class="h-3 w-3 rounded-full border ${
+                                                isActive("skip_up") && !isActive("skip_down")
+                                                    ? "border-green-700 bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]"
+                                                    : "border-slate-300 bg-slate-200"
+                                            }"></div>
+                                            <span class="text-[9px] font-bold text-slate-400">TOP</span>
+                                        </div>
+
+                                        <div class="absolute left-1/2 h-12 w-16 -translate-x-1/2 transition-all duration-1000 ease-in-out ${isActive("skip_up") ? "bottom-40" : "bottom-6"} ${isActive("skip_up") || isActive("skip_down") ? "skip-bounce" : ""}">
+                                            <div class="flex h-full w-full flex-col items-center justify-center rounded-b-2xl border-2 shadow-md ${
+                                                isActive("skip_up") || isActive("skip_down")
+                                                    ? "border-orange-700 bg-orange-500 text-white"
+                                                    : "border-slate-900 bg-slate-700 text-slate-300"
+                                            }">
+                                                <div class="text-sm font-black">[]</div>
+                                                <span class="text-[8px] font-bold">SKIP</span>
+                                            </div>
+                                            <div class="absolute left-1/2 top-[-16px] -translate-x-1/2 text-xs font-black text-orange-500">${isActive("skip_up") ? "^" : ""}</div>
+                                            <div class="absolute bottom-[-16px] left-1/2 -translate-x-1/2 text-xs font-black text-orange-500">${isActive("skip_down") ? "v" : ""}</div>
+                                        </div>
+
+                                        <div class="space-y-1">
+                                            <div class="flex items-center gap-2">
+                                                <div class="h-3 w-3 rounded-full border ${
+                                                    !isActive("skip_up") && !isActive("skip_down")
+                                                        ? "border-green-700 bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]"
+                                                        : "border-slate-300 bg-slate-200"
+                                                }"></div>
+                                                <span class="text-[9px] font-bold text-slate-400">DOWN</span>
+                                            </div>
+                                            <div class="flex items-center gap-2">
+                                                <div class="h-3 w-3 rounded-full border ${isActive("skip_wait") ? "border-yellow-600 bg-yellow-400" : "border-slate-300 bg-slate-200"}"></div>
+                                                <span class="text-[9px] font-bold text-slate-400">WAIT</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-col items-center gap-2">
+                                    <div class="flex gap-1">
+                                        ${[1, 2].map((i) => `
+                                            <div class="h-14 w-10 rounded-t-xl border-2 ${
+                                                isActive("cem" + i) ? "border-blue-500 bg-blue-100" : "border-slate-200 bg-slate-50"
+                                            }"></div>
+                                        `).join("")}
+                                    </div>
+                                    ${flowLine(true, anyCem, "")}
+                                    <div class="flex h-10 w-20 flex-col items-center justify-center rounded-lg bg-blue-900 text-[10px] text-white">
+                                        <span class="opacity-50 uppercase">Cement</span>
+                                        <span class="font-bold">350 kg</span>
+                                    </div>
+                                    ${flowLine(true, anyCem, "opacity-20")}
+                                </div>
+
+                                <div class="flex flex-col items-center gap-2">
+                                    <div class="flex h-12 w-12 items-center justify-center rounded-full border-4 ${
+                                        isActive("water") ? "border-cyan-500 bg-cyan-50 text-cyan-500" : "border-slate-200 text-slate-200"
+                                    }">
+                                        <span class="text-lg font-black">H2O</span>
+                                    </div>
+                                    ${flowLine(true, isActive("water"), "")}
+                                    <div class="flex h-10 w-20 flex-col items-center justify-center rounded-lg bg-cyan-700 text-[10px] text-white">
+                                        <span class="opacity-50 uppercase">Water</span>
+                                        <span class="font-bold">150 L</span>
+                                    </div>
+                                    ${flowLine(true, isActive("water"), "opacity-20")}
+                                </div>
+
+                                <div class="flex flex-col items-center">
+                                    <div class="flex h-36 w-36 items-center justify-center rounded-full border-8 transition-all duration-500 ${
+                                        isActive("mixer") ? "border-emerald-500 bg-emerald-50 shadow-[0_0_30px_rgba(34,197,94,0.2)]" : "border-slate-100 bg-slate-50"
+                                    }">
+                                        <div class="flex h-20 w-20 flex-col items-center justify-center rounded-full border-4 ${
+                                            isActive("mixer") ? "border-emerald-600 text-emerald-600" : "border-slate-200 text-slate-300"
+                                        }">
+                                            <span class="${isActive("mixer") ? "mixer-spin" : ""} text-xl font-black">MX</span>
+                                            <span class="mono text-[10px] font-bold ${isActive("mixer") ? "text-emerald-600" : "text-slate-400"}">${mixerCountdown}</span>
+                                        </div>
+                                    </div>
+                                    <div class="mt-2 text-[10px] font-black uppercase tracking-[0.25em] text-slate-400">Main Mixer</div>
+                                    <div class="mono mt-1 text-xs font-black ${isActive("mixer") ? "text-emerald-600" : "text-slate-400"}">Mixing Time ${mixerCountdown} / 00:45</div>
+                                    <div class="mt-2 flex h-12 flex-col items-center">
+                                        ${flowLine(true, isActive("gate"), "")}
+                                        <div class="mt-1 text-[9px] font-bold ${isActive("gate") ? "status-pulse text-orange-500" : "text-slate-300"}">DISCHARGING</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <main class="grid flex-1 grid-cols-12 gap-4 overflow-hidden px-6 py-4">
+                            <section class="col-span-12 xl:col-span-3">
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h2 class="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">Aggregates</h2>
+                                    <span class="rounded-full bg-white px-2 py-1 text-[10px] font-bold uppercase text-slate-400 shadow-sm">4 Lines</span>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    ${controls.slice(0, 4).map(buttonMarkup).join("")}
+                                </div>
+                            </section>
+
+                            <section class="col-span-12 xl:col-span-2">
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h2 class="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">Cement</h2>
+                                    <span class="rounded-full bg-white px-2 py-1 text-[10px] font-bold uppercase text-slate-400 shadow-sm">2 Lines</span>
+                                </div>
+                                <div class="flex flex-col gap-2">
+                                    ${controls.slice(4, 6).map(buttonMarkup).join("")}
+                                </div>
+                            </section>
+
+                            <section class="col-span-12 xl:col-span-2">
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h2 class="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">Liquids</h2>
+                                    <span class="rounded-full bg-white px-2 py-1 text-[10px] font-bold uppercase text-slate-400 shadow-sm">2 Lines</span>
+                                </div>
+                                <div class="flex flex-col gap-2">
+                                    ${controls.slice(6, 8).map(buttonMarkup).join("")}
+                                </div>
+                            </section>
+
+                            <section class="col-span-12 xl:col-span-5">
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h2 class="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">Mixer and Skip Control</h2>
+                                    <div class="flex items-center gap-2">
+                                        <span class="rounded-full px-2 py-1 text-[10px] font-bold uppercase ${
+                                            state.emergencyStop ? "bg-red-100 text-red-600" : "bg-emerald-50 text-emerald-600"
+                                        }">${state.emergencyStop ? "Stopped" : "Ready"}</span>
+                                        <div class="rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] font-bold uppercase text-slate-500">
+                                            ${state.view === "manual" ? "Manual Control" : "Test View"}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-6 gap-2">
+                                    ${buttonMarkup(controls[8])}
+                                    ${buttonMarkup(controls[10])}
+                                    <button data-toggle="mixer" class="col-span-2 row-span-2 min-h-[168px] rounded-2xl border-b-8 transition-all ${
+                                        isActive("mixer")
+                                            ? "translate-y-1 border-b-0 border-emerald-800 bg-emerald-600 text-white"
+                                            : "border-slate-200 bg-white text-slate-800 shadow-sm"
+                                    }">
+                                        <div class="flex h-full flex-col items-center justify-center gap-2 py-4">
+                                            <div class="text-3xl font-black">MX</div>
+                                            <span class="font-black uppercase">${isActive("mixer") ? "Mixer Running" : "Start Mixer"}</span>
+                                            <span class="mono text-sm font-black ${isActive("mixer") ? "text-white" : "text-emerald-600"}">${mixerCountdown}</span>
+                                            <span class="text-[10px] opacity-60">Std. Mixing Time 45 sec | Shortcut: G</span>
+                                        </div>
+                                    </button>
+                                    ${buttonMarkup(controls[12])}
+                                    ${buttonMarkup(controls[13])}
+                                    ${buttonMarkup(controls[9])}
+                                    ${buttonMarkup(controls[14])}
+                                    ${buttonMarkup(controls[15])}
+                                </div>
+                            </section>
+                        </main>
+
+                        <footer class="flex h-8 items-center justify-between bg-slate-950 px-6 text-[10px] font-bold uppercase tracking-[0.25em] text-slate-500">
+                            <div class="flex gap-6">
+                                <span>Status: <span class="${state.emergencyStop ? "text-red-400" : "text-emerald-400"}">${state.emergencyStop ? "halted" : "normal"}</span></span>
+                                <span>Skip: <span class="${skipColor}">${skipStatus.toLowerCase()}</span></span>
+                            </div>
+                            <div>Plant 01 Dashboard | ${plantMode}</div>
+                        </footer>
+                    </div>
+                </div>
+            `;
+
+            app.querySelectorAll("[data-toggle]").forEach((button) => {
+                button.addEventListener("click", () => toggleComponent(button.dataset.toggle));
+            });
+
+            app.querySelectorAll("[data-view]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    state.view = button.dataset.view;
+                    render();
+                });
+            });
+
+            app.querySelector("[data-action='toggle-estop']").addEventListener("click", toggleEmergencyStop);
+            app.querySelector("[data-action='toggle-hints']").addEventListener("click", () => {
+                state.showKeyHints = !state.showKeyHints;
+                render();
+            });
+        }
+
+        function toggleEmergencyStop() {
+            state.emergencyStop = !state.emergencyStop;
+            if (state.emergencyStop) {
+                Object.keys(state.activeComponents).forEach((key) => {
+                    state.activeComponents[key] = false;
+                });
+                state.mixerRemainingSec = state.mixingStandardSec;
+            }
+            render();
+        }
+
+        function toggleComponent(id) {
+            if (state.emergencyStop) {
+                return;
+            }
+
+            if (id === "skip_up") {
+                state.activeComponents.skip_up = !state.activeComponents.skip_up;
+                state.activeComponents.skip_down = false;
+            } else if (id === "skip_down") {
+                state.activeComponents.skip_down = !state.activeComponents.skip_down;
+                state.activeComponents.skip_up = false;
+            } else if (id === "mixer") {
+                const willStart = !state.activeComponents.mixer;
+                state.activeComponents.mixer = willStart;
+                state.mixerRemainingSec = state.mixingStandardSec;
+            } else {
+                state.activeComponents[id] = !state.activeComponents[id];
+            }
+
+            render();
+        }
+
+        document.addEventListener("keydown", (event) => {
+            const key = event.key.toLowerCase();
+            if (key === "escape") {
+                toggleEmergencyStop();
+                return;
+            }
+
+            if (keyMap[key]) {
+                toggleComponent(keyMap[key]);
+            }
+        });
+
+        setInterval(() => {
+            state.now = new Date();
+            if (state.activeComponents.mixer && state.mixerRemainingSec > 0) {
+                state.mixerRemainingSec -= 1;
+                if (state.mixerRemainingSec <= 0) {
+                    state.mixerRemainingSec = 0;
+                    state.activeComponents.mixer = false;
+                }
+            }
+            render();
+        }, 1000);
+
+        render();
+    </script>
+</body>
+</html>
