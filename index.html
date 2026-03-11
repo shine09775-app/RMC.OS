@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RMC.OS Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#eff5fa;
+      --panel:#ffffff;
+      --ink:#10233b;
+      --muted:#68809b;
+      --line:#cfe1ef;
+      --accent:#1f8ed8;
+      --accent-dark:#0e5f98;
+      --soft:#dcecf8;
+    }
+    *{box-sizing:border-box;}
+    html,body{margin:0;min-height:100%;}
+    body{
+      font-family:"Prompt","Space Grotesk",system-ui,sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(900px 440px at 0% 0%, rgba(31,142,216,0.16), transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, rgba(15,118,110,0.10), transparent 58%),
+        linear-gradient(180deg, #f7fbff 0%, var(--bg) 100%);
+      padding:24px;
+    }
+    .shell{
+      max-width:1200px;
+      margin:0 auto;
+      display:grid;
+      gap:20px;
+    }
+    .hero{
+      border:1px solid var(--line);
+      border-radius:28px;
+      padding:28px;
+      background:rgba(255,255,255,0.82);
+      box-shadow:0 20px 50px rgba(16,35,59,0.08);
+      backdrop-filter:blur(12px);
+    }
+    .eyebrow{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:8px 12px;
+      border-radius:999px;
+      background:var(--soft);
+      color:var(--accent-dark);
+      font-size:12px;
+      font-weight:700;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+    }
+    .eyebrow::before{
+      content:"";
+      width:8px;
+      height:8px;
+      border-radius:50%;
+      background:var(--accent);
+    }
+    h1{
+      margin:14px 0 8px;
+      font-family:"Space Grotesk","Prompt",system-ui,sans-serif;
+      font-size:clamp(30px, 4vw, 52px);
+      line-height:1;
+      letter-spacing:-0.04em;
+    }
+    .hero p{
+      margin:0;
+      max-width:760px;
+      color:var(--muted);
+      font-size:16px;
+      line-height:1.6;
+    }
+    .portal-grid{
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:18px;
+    }
+    .portal-card{
+      display:grid;
+      grid-template-rows:auto auto 1fr auto;
+      gap:14px;
+      min-height:260px;
+      padding:22px;
+      border:1px solid var(--line);
+      border-radius:24px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(243,249,253,0.98) 100%);
+      box-shadow:0 16px 34px rgba(16,35,59,0.08);
+      text-decoration:none;
+      color:inherit;
+      transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .portal-card:hover{
+      transform:translateY(-4px);
+      border-color:#9ecae6;
+      box-shadow:0 20px 40px rgba(16,35,59,0.12);
+    }
+    .portal-badge{
+      display:inline-flex;
+      width:max-content;
+      padding:6px 10px;
+      border-radius:999px;
+      background:#e9f4fb;
+      color:var(--accent-dark);
+      font-size:11px;
+      font-weight:800;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+    }
+    .portal-card h2{
+      margin:0;
+      font-size:28px;
+      line-height:1.05;
+      letter-spacing:-0.03em;
+    }
+    .portal-card p{
+      margin:0;
+      color:var(--muted);
+      line-height:1.55;
+      font-size:14px;
+    }
+    .portal-meta{
+      display:grid;
+      gap:6px;
+      font-size:13px;
+      color:#34506b;
+    }
+    .portal-meta strong{
+      color:var(--ink);
+    }
+    .portal-cta{
+      display:inline-flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding:12px 14px;
+      border-radius:16px;
+      background:#10233b;
+      color:#fff;
+      font-weight:700;
+    }
+    .portal-cta::after{
+      content:"->";
+      font-family:"Space Grotesk","Prompt",system-ui,sans-serif;
+    }
+    @media (max-width: 980px){
+      .portal-grid{grid-template-columns:1fr;}
+      body{padding:16px;}
+      .hero,.portal-card{padding:18px;}
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <span class="eyebrow">RMC.OS Navigation</span>
+      <h1>Portal เข้าใช้งานหน้าหลัก</h1>
+      <p>รวมทางเข้าไปยังหน้าควบคุมหลักของระบบ RMC.OS ทั้งฝั่ง POS, PRO และ STD เพื่อเปิดใช้งานได้จากหน้าเดียว</p>
+    </section>
+
+    <section class="portal-grid">
+      <a class="portal-card" href="concrete-pos.html">
+        <span class="portal-badge">POS Screen</span>
+        <h2>Concrete POS</h2>
+        <p>หน้าจอควบคุมกระบวนการผสมแบบ schematic สำหรับดูสถานะการชั่ง, การไหลของวัสดุ และ mixer แบบสด</p>
+        <div class="portal-meta">
+          <div><strong>ไฟล์:</strong> concrete-pos.html</div>
+          <div><strong>เหมาะกับ:</strong> View หน้างานและ operation flow</div>
+        </div>
+        <span class="portal-cta">เปิดหน้าจอ</span>
+      </a>
+
+      <a class="portal-card" href="rmc.os_pro.html">
+        <span class="portal-badge">PRO Dashboard</span>
+        <h2>RMC.OS PRO</h2>
+        <p>หน้า dashboard แบบ tab UI สำหรับภาพรวมการเดินเครื่อง, รายงาน และการฝังหน้าจอ POS ภายใน workflow เดียว</p>
+        <div class="portal-meta">
+          <div><strong>ไฟล์:</strong> rmc.os_pro.html</div>
+          <div><strong>เหมาะกับ:</strong> ผู้ควบคุมระบบและ overview หลายมุมมอง</div>
+        </div>
+        <span class="portal-cta">เปิดหน้าจอ</span>
+      </a>
+
+      <a class="portal-card" href="rmc.os.std.html">
+        <span class="portal-badge">STD Dashboard</span>
+        <h2>RMC.OS STD</h2>
+        <p>หน้าจอผลิตอัตโนมัติแบบสรุปข้อมูลครบในหน้าเดียว รวมรถโม่, DP, คุณภาพวัตถุดิบ และสถานะเครื่องจักร</p>
+        <div class="portal-meta">
+          <div><strong>ไฟล์:</strong> rmc.os.std.html</div>
+          <div><strong>เหมาะกับ:</strong> Monitoring หน้าผลิตแบบ one-screen</div>
+        </div>
+        <span class="portal-cta">เปิดหน้าจอ</span>
+      </a>
+    </section>
+  </main>
+</body>
+</html>
